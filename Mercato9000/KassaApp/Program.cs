@@ -62,6 +62,7 @@ public class Program
                     case "P":  VerwerkParkeren(); break;
                     case "H":  VerwerkHervatten(); break;
                     case "D":  VerwerkVerwijderen(); break;
+                    case "?":  ToonHelp(); break;
                     default:
                         if (int.TryParse(invoer, out int aantal) && aantal > 0)
                             VerwerkAantal(aantal);
@@ -126,6 +127,7 @@ public class Program
         Console.WriteLine("  [D]<Enter> = verwijderen | [Z]<Enter> = undo-laatste");
         Console.WriteLine("  [K]<Enter> = betalen met Kaart | [C]<Enter> = betaald met Cash");
         Console.WriteLine("  [P]<Enter> = parkeren | [H]<Enter> = hervatten | [A]<Enter> = afbreken");
+        Console.WriteLine("  [?]<Enter> = help");
         Console.ResetColor();
     }
 
@@ -254,6 +256,28 @@ public class Program
         _laatsteActie = LaatsteActie.Geen;
         _laatsteBarcode = null;
     }
+
+    private static void ToonHelp()
+{
+    Console.WriteLine();
+    Console.WriteLine("========== HELP - MERCATO 9000 ==========");
+    Console.WriteLine();
+
+    Console.WriteLine("Barcode       = Scan een product");
+    Console.WriteLine("Aantal        = Voer extra aantal in");
+    Console.WriteLine("D             = Verwijder een product");
+    Console.WriteLine("Z             = Maak laatste actie ongedaan");
+    Console.WriteLine("K             = Betaal met kaart");
+    Console.WriteLine("C             = Betaal met cash");
+    Console.WriteLine("P             = Parkeer het huidige ticket");
+    Console.WriteLine("H             = Hervat een geparkeerd ticket");
+    Console.WriteLine("A             = Annuleer het huidige ticket");
+    Console.WriteLine("?             = Toon dit helpscherm");
+
+    Console.WriteLine();
+    Console.WriteLine("=========================================");
+    Console.WriteLine();
+}
 
     // ─── Console-hulp ────────────────────────────────────────────
 
