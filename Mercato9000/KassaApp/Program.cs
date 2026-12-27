@@ -64,7 +64,9 @@ public class Program
                     case "D":  VerwerkVerwijderen(); break;
                     case "?":  ToonHelp(); break;
                     default:
-                        if (int.TryParse(invoer, out int aantal) && aantal > 0)
+                        if (invoer.Contains('*'))
+                            VerwerkAantalEnBarcode(invoer);
+                        else if (int.TryParse(invoer, out int aantal) && aantal > 0)
                             VerwerkAantal(aantal);
                         else
                             VerwerkScan(invoer, 1);
@@ -123,7 +125,8 @@ public class Program
 
         Console.ForegroundColor = ConsoleColor.DarkGray;
         Console.WriteLine($"  {_kassa.Producten.Count} producten in het assortiment");
-        Console.WriteLine("  <scan barcode> of [barcode]<Enter> | [aantal extra]<Enter>");
+        Console.WriteLine("  <barcode> = 1 stuk | <aantal>*<barcode> = meerdere stuks");
+        Console.WriteLine("  [aantal]<Enter> = extra aantal van laatste product");
         Console.WriteLine("  [D]<Enter> = verwijderen | [Z]<Enter> = undo-laatste");
         Console.WriteLine("  [K]<Enter> = betalen met Kaart | [C]<Enter> = betaald met Cash");
         Console.WriteLine("  [P]<Enter> = parkeren | [H]<Enter> = hervatten | [A]<Enter> = afbreken");
@@ -139,6 +142,24 @@ public class Program
         _laatsteActie = LaatsteActie.Scan;
         _laatsteBarcode = barcode;
     }
+
+    private static void VerwerkAantalEnBarcode(string invoer)
+{
+    string[] delen = invoer.Split('*');
+
+    if (delen.Length != 2 ||
+        !int.TryParse(delen[0], out int aantal) ||
+        aantal <= 0 ||
+        string.IsNullOrWhiteSpace(delen[1]))
+    {
+        ToonFout("Ongeldig formaat. Gebruik: aantal*barcode (bv. 3*2100017064397).");
+        return;
+    }
+
+    string barcode = delen[1].Trim();
+
+    VerwerkScan(barcode, aantal);
+}
 
     private static void VerwerkAantal(int aantal)
     {
@@ -264,6 +285,7 @@ public class Program
     Console.WriteLine();
 
     Console.WriteLine("Barcode       = Scan een product");
+    Console.WriteLine("3*barcode     = Scan 3 stuks van hetzelfde product");
     Console.WriteLine("Aantal        = Voer extra aantal in");
     Console.WriteLine("D             = Verwijder een product");
     Console.WriteLine("Z             = Maak laatste actie ongedaan");
