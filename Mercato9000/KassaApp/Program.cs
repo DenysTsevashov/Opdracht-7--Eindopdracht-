@@ -1,5 +1,6 @@
 using WinkelDomein;
 using BetaalSysteemMock;
+using System.Globalization;
 
 namespace KassaApp;
 
@@ -16,6 +17,8 @@ public class Program
     private static readonly string DataPad = Path.Combine(SolutionPad, "data");
     private static readonly string KlantschermPad = Path.Combine(SolutionPad, "klantscherm");
     private static readonly string ProductenCsv = Path.Combine(DataPad, "producten.csv");
+    private static readonly string GewichtsartikelenCsv =
+    Path.Combine(DataPad, "gewichtsartikelen.csv");
 
     private const string WinkelNaam = "Mercato 9000";
     private const string WinkelAdres = "Henleykaai 84, 9000 Gent";
@@ -87,6 +90,32 @@ public class Program
         // producten.csv werd vooraf uit de databank geëxporteerd.
         var lader = new ProductCsvLader(ProductenCsv);
         var producten = lader.LaadProducten();
+        // Lees de barcodes van producten die per kilogram verkocht worden.
+        if (File.Exists(GewichtsartikelenCsv))
+        {
+            foreach (string barcode in File.ReadAllLines(GewichtsartikelenCsv)
+                 .Select(regel => regel.Trim())
+                 .Where(regel => regel.Length > 0))
+            {
+                if (producten.TryGetValue(barcode, out Product? product))
+                {
+                    producten[barcode] = new Product(
+                        product.Barcode,
+                        product.Naam,
+                        product.Prijs,
+                        product.BtwPercentage,
+                        true);
+                }
+                else
+                {
+                    ToonFout($"Gewichtsartikel '{barcode}' staat niet in producten.csv.");
+                }
+            }
+        }
+        else
+        {
+            ToonFout($"Bestand '{GewichtsartikelenCsv}' niet gevonden.");
+        }
         foreach (string melding in lader.Meldingen.Take(5))
             ToonFout(melding);
         if (lader.Meldingen.Count > 5)
@@ -125,7 +154,8 @@ public class Program
 
         Console.ForegroundColor = ConsoleColor.DarkGray;
         Console.WriteLine($"  {_kassa.Producten.Count} producten in het assortiment");
-        Console.WriteLine("  <barcode> = 1 stuk | <aantal>*<barcode> = meerdere stuks");
+        Console.WriteLine("  <barcode> = scan product | gewichtsartikel vraagt gewicht in kg");
+Console.WriteLine("  <aantal>*<barcode> = meerdere stuks van een gewoon product");
         Console.WriteLine("  [aantal]<Enter> = extra aantal van laatste product");
         Console.WriteLine("  [D]<Enter> = verwijderen | [Z]<Enter> = undo-laatste");
         Console.WriteLine("  [K]<Enter> = betalen met Kaart | [C]<Enter> = betaald met Cash");
@@ -136,12 +166,46 @@ public class Program
 
     // ─── Kassahandelingen ────────────────────────────────────────
 
-    private static void VerwerkScan(string barcode, int aantal)
+
+private static void VerwerkScan(string barcode, int aantal)
+{
+    Product? product = _kassa.ZoekOpBarcode(barcode);
+
+    if (product == null)
     {
         _kassa.ScanProduct(barcode, aantal);
-        _laatsteActie = LaatsteActie.Scan;
-        _laatsteBarcode = barcode;
+        return;
     }
+
+    if (product.IsGewichtsartikel)
+    {
+        if (aantal != 1)
+            throw new InvalidOperationException(
+                "Gebruik voor een gewichtsartikel de barcode en voer daarna het gewicht in.");
+
+        string invoer = LeesInvoer("  Gewicht in kg (bv. 1,5): ") ?? "";
+
+        if (!decimal.TryParse(
+                invoer,
+                NumberStyles.Number,
+                CultureInfo.GetCultureInfo("nl-BE"),
+                out decimal gewicht) || gewicht <= 0)
+        {
+            ToonFout("Ongeldig gewicht. Voer een positief gewicht in kg in.");
+            return;
+        }
+
+        _kassa.ScanProduct(barcode, gewicht);
+    }
+    else
+    {
+        _kassa.ScanProduct(barcode, aantal);
+    }
+
+    _laatsteActie = LaatsteActie.Scan;
+    _laatsteBarcode = barcode;
+}
+
 
     private static void VerwerkAantalEnBarcode(string invoer)
 {
@@ -175,19 +239,48 @@ public class Program
             _kassa.VerwijderProduct(_laatsteBarcode, aantal);
     }
 
-    private static void VerwerkVerwijderen()
+private static void VerwerkVerwijderen()
+{
+    string barcode = LeesInvoer("  Barcode: ") ?? "";
+
+    if (string.IsNullOrEmpty(barcode))
     {
-        string barcode = LeesInvoer("  Barcode: ") ?? "";
-        if (string.IsNullOrEmpty(barcode))
+        ToonFout("Geen barcode ingevoerd.");
+        return;
+    }
+
+    Product? product = _kassa.ZoekOpBarcode(barcode);
+
+    if (product == null)
+    {
+        _kassa.VerwijderProduct(barcode, 1);
+        return;
+    }
+
+    if (product.IsGewichtsartikel)
+    {
+        string invoer = LeesInvoer("  Te verwijderen gewicht in kg (bv. 0,5): ") ?? "";
+
+        if (!decimal.TryParse(
+                invoer,
+                NumberStyles.Number,
+                CultureInfo.GetCultureInfo("nl-BE"),
+                out decimal gewicht) || gewicht <= 0)
         {
-            ToonFout("Geen barcode ingevoerd.");
+            ToonFout("Ongeldig gewicht. Voer een positief gewicht in kg in.");
             return;
         }
 
-        _kassa.VerwijderProduct(barcode, 1);
-        _laatsteActie = LaatsteActie.Verwijder;
-        _laatsteBarcode = barcode;
+        _kassa.VerwijderProduct(barcode, gewicht);
     }
+    else
+    {
+        _kassa.VerwijderProduct(barcode, 1);
+    }
+
+    _laatsteActie = LaatsteActie.Verwijder;
+    _laatsteBarcode = barcode;
+}
 
     private static void VerwerkUndo()
     {
@@ -295,6 +388,7 @@ public class Program
     Console.WriteLine("H             = Hervat een geparkeerd ticket");
     Console.WriteLine("A             = Annuleer het huidige ticket");
     Console.WriteLine("?             = Toon dit helpscherm");
+    Console.WriteLine("Gewicht       = Voer het gewicht in kg in bij een gewichtsartikel");
 
     Console.WriteLine();
     Console.WriteLine("=========================================");

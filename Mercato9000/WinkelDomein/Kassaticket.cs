@@ -30,17 +30,16 @@ public class Kassaticket
     public BetaalDetails? Betaling { get; private set; }
 
     private readonly List<string> _scanVolgorde = new();
-    private readonly Dictionary<string, int> _hoeveelheden = new();
+    private readonly Dictionary<string, decimal> _hoeveelheden = new();
     private readonly Dictionary<string, Product> _producten = new();
-    private readonly Stack<(string Barcode, int Aantal, bool IsVerwijdering, Product Ref)> _undoStack = new();
+    private readonly Stack<(string Barcode, decimal Aantal, bool IsVerwijdering, Product Ref)> _undoStack = new();
 
     public Kassaticket() { Status = TicketStatus.Open; }
 
     public bool IsLeeg => _hoeveelheden.Count == 0 ||
                            _hoeveelheden.Values.All(h => h <= 0);
     public int AantalRegels => _hoeveelheden.Count(kv => kv.Value > 0);
-    public int AantalStuks => _hoeveelheden.Values.Where(h => h > 0).Sum();
-
+   public decimal AantalStuks => _hoeveelheden.Values.Where(h => h > 0).Sum();
     /// <summary>Barcode van de regel die het laatst gewijzigd werd (onderaan het ticket).</summary>
     public string? LaatsteBarcode => _scanVolgorde.Count > 0 ? _scanVolgorde[^1] : null;
 
@@ -50,7 +49,7 @@ public class Kassaticket
     /// Scant een product. Staat het product al op het ticket, dan wordt de
     /// hoeveelheid opgeteld en blijft de prijs van de eerste scan gelden.
     /// </summary>
-    public void Scan(Product product, int aantal)
+    public void Scan(Product product, decimal aantal)
     {
         VereisStatus(TicketStatus.Open);
         if (aantal <= 0)
@@ -74,7 +73,7 @@ public class Kassaticket
 
     // ─── Verwijderen ─────────────────────────────────────────────
 
-    public void Verwijder(string barcode, int aantal)
+    public void Verwijder(string barcode, decimal aantal)
     {
         VereisStatus(TicketStatus.Open);
         if (aantal <= 0)
@@ -82,7 +81,7 @@ public class Kassaticket
         if (!_hoeveelheden.ContainsKey(barcode) || _hoeveelheden[barcode] <= 0)
             throw new InvalidOperationException($"Product '{barcode}' staat niet op het ticket.");
 
-        int huidig = _hoeveelheden[barcode];
+        decimal huidig = _hoeveelheden[barcode];
         if (aantal > huidig)
             throw new InvalidOperationException(
                 $"Kan {aantal} niet verwijderen, er staan er maar {huidig} op het ticket.");
@@ -100,7 +99,7 @@ public class Kassaticket
 
     // ─── Undo ────────────────────────────────────────────────────
 
-    public (string ProductNaam, int Aantal, bool WasVerwijdering) UndoLaatsteActie()
+    public (string ProductNaam, decimal Aantal, bool WasVerwijdering) UndoLaatsteActie()
     {
         VereisStatus(TicketStatus.Open);
         if (_undoStack.Count == 0)
@@ -173,8 +172,8 @@ public class Kassaticket
 
     // ─── Berekeningen ────────────────────────────────────────────
 
-    public int HoeveelheidVan(string barcode)
-        => _hoeveelheden.TryGetValue(barcode, out int h) ? h : 0;
+   public decimal HoeveelheidVan(string barcode)
+    => _hoeveelheden.TryGetValue(barcode, out decimal h) ? h : 0;
 
     public List<TicketRegel> BerekenRegels()
     {
@@ -229,13 +228,23 @@ public class Kassaticket
             return sb.ToString();
         }
 
-        // Eén regel per product: aantal, ingekorte omschrijving, prijs per stuk,
-        // lijntotaal (beide in euro, inclusief btw) en btw-tarief.
-        sb.AppendLine($"  {"Ant",3} {"Omschrijving",-24} {"Prijs",7} {"Totaal",8} {"Btw",4}");
-        sb.AppendLine($"  {"",3} (in euro, incl. btw)");
-        foreach (var r in regels)
-            sb.AppendLine($"  {r.Aantal,3} {Inkorten(r.Product.Naam, 24),-24} {Getal(r.Product.PrijsInclBtw),7} {Getal(r.LijnTotaalIncl),8} {r.BtwPercentage,3:0.##}%");
+     // Eén regel per product: aantal of gewicht, omschrijving,
+// prijs per eenheid, lijntotaal en btw-tarief.
+sb.AppendLine($"  {"Ant",7} {"Omschrijving",-24} {"Prijs",7} {"Totaal",8} {"Btw",4}");
+sb.AppendLine($"  {"",7} (in euro, incl. btw)");
 
+foreach (var r in regels)
+{
+    string hoeveelheid = r.Product.IsGewichtsartikel
+        ? $"{r.Aantal:0.###} kg"
+        : $"{r.Aantal:0} st.";
+
+    string prijsEenheid = r.Product.IsGewichtsartikel
+        ? $"{Getal(r.Product.PrijsInclBtw)}/kg"
+        : Getal(r.Product.PrijsInclBtw);
+
+    sb.AppendLine($"  {hoeveelheid,7} {Inkorten(r.Product.Naam, 24),-24} {prijsEenheid,7} {Getal(r.LijnTotaalIncl),8} {r.BtwPercentage,3:0.##}%");
+}
         sb.AppendLine(enkel);
         sb.AppendLine($"  {"Tarief",6}  {"Maatstaf",13}  {"Btw",11}  {"Totaal",11}");
         foreach (var b in BerekenBtw())
@@ -277,7 +286,7 @@ public class Kassaticket
         return sb.ToString();
     }
 
-    public IEnumerable<(Product Product, int Aantal)> GeefProducten()
+    public IEnumerable<(Product Product, decimal Aantal)> GeefProducten()
     {
         foreach (string bc in _scanVolgorde)
             if (_hoeveelheden.ContainsKey(bc) && _hoeveelheden[bc] > 0)
