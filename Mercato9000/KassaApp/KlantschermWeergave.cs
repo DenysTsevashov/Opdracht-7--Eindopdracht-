@@ -58,11 +58,19 @@ public class KlantschermWeergave
             int verborgen = Math.Max(0, regels.Count - MaxZichtbareRegels);
             if (verborgen > 0)
                 sb.AppendLine($"""<p class="weg">… en nog {verborgen} {(verborgen == 1 ? "product" : "producten")} hierboven</p>""");
-            sb.AppendLine("""<table><tr><th>Aantal</th><th>Product</th><th class="getal">Per stuk</th><th class="getal">Bedrag</th></tr>""");
+            sb.AppendLine("""<table><tr><th>Aantal / gewicht</th><th>Product</th><th class="getal">Prijs per eenheid</th><th class="getal">Bedrag</th></tr>""");
             foreach (var r in regels.Skip(verborgen))
             {
                 string klasse = r.Product.Barcode == laatsteBarcode ? " class=\"laatste\"" : "";
-                sb.AppendLine($"""<tr{klasse}><td>{r.Aantal} ×</td><td>{E(r.Product.Naam)}</td><td class="getal">{Bedrag(r.Product.PrijsInclBtw)}</td><td class="getal">{Bedrag(r.LijnTotaalIncl)}</td></tr>""");
+                string hoeveelheid = r.Product.IsGewichtsartikel
+                    ? $"{r.Aantal:0.###} kg"
+                     : $"{r.Aantal:0} ×";
+
+                string prijsEenheid = r.Product.IsGewichtsartikel
+                ? $"{Bedrag(r.Product.PrijsInclBtw)} / kg"
+                : Bedrag(r.Product.PrijsInclBtw);
+
+                sb.AppendLine($"""<tr{klasse}><td>{hoeveelheid}</td><td>{E(r.Product.Naam)}</td><td class="getal">{prijsEenheid}</td><td class="getal">{Bedrag(r.LijnTotaalIncl)}</td></tr>""");
             }
             sb.AppendLine("</table>");
         }

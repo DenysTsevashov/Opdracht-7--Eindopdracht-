@@ -59,28 +59,44 @@ public class Kassa
         _huidigTicket = new Kassaticket();
         return _huidigTicket;
     }
+public void ScanProduct(string barcode, int aantal)
+{
+    ScanProduct(barcode, (decimal)aantal);
+}
 
-    public void ScanProduct(string barcode, int aantal)
-    {
-        VereisOpenTicket();
-        Product? product = ZoekOpBarcode(barcode);
-        if (product == null)
-            throw new ArgumentException($"Barcode '{barcode}' niet gevonden: het product is niet scanbaar.");
+public void ScanProduct(string barcode, decimal aantal)
+{
+    VereisOpenTicket();
 
-        _huidigTicket!.Scan(product, aantal);
-    }
+    Product? product = ZoekOpBarcode(barcode);
+    if (product == null)
+        throw new ArgumentException($"Barcode '{barcode}' niet gevonden: het product is niet scanbaar.");
 
-    public void VerwijderProduct(string barcode, int aantal)
-    {
-        VereisOpenTicket();
-        _huidigTicket!.Verwijder(barcode, aantal);
-    }
+    _huidigTicket!.Scan(product, aantal);
+}
 
-    public (string ProductNaam, int Aantal, bool WasVerwijdering) UndoLaatsteActie()
-    {
-        VereisOpenTicket();
-        return _huidigTicket!.UndoLaatsteActie();
-    }
+ public void VerwijderProduct(string barcode, int aantal)
+{
+    VerwijderProduct(barcode, (decimal)aantal);
+}
+
+public void VerwijderProduct(string barcode, decimal aantal)
+{
+    VereisOpenTicket();
+
+    Product? product = ZoekOpBarcode(barcode);
+    if (product == null)
+        throw new ArgumentException($"Barcode '{barcode}' niet gevonden: het product is niet scanbaar.");
+
+    _huidigTicket!.Verwijder(barcode, aantal);
+}
+
+    
+public (string ProductNaam, decimal Aantal, bool WasVerwijdering) UndoLaatsteActie()
+{
+    VereisOpenTicket();
+    return _huidigTicket!.UndoLaatsteActie();
+}
 
     public decimal TeBetalen()
     {
